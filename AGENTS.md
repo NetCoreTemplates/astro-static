@@ -8,6 +8,7 @@ A full-stack .NET 10 + [Astro](https://astro.build) + React 19 template combinin
 
 ## Skills
 
+<!-- sync:skills -->
 Read the skill for the task before starting it, even if your tools don't load skills automatically:
 
 | Task | Skill |
@@ -16,18 +17,28 @@ Read the skill for the task before starting it, even if your tools don't load sk
 | Create, protect, call or test any other API | [servicestack-api](.claude/skills/servicestack-api/SKILL.md) |
 | Send emails, or run slow, retryable or scheduled work | [servicestack-jobs](.claude/skills/servicestack-jobs/SKILL.md) |
 | Accept, store and serve uploaded files | [servicestack-uploads](.claude/skills/servicestack-uploads/SKILL.md) |
-| Load or save data, forms, grids and auth in React | [servicestack-react](.claude/skills/servicestack-react/SKILL.md) |
+<!-- /sync:skills -->
+
+For the UI:
+
+- Load or save data, forms, grids and auth in React: [servicestack-react](.claude/skills/servicestack-react/SKILL.md)
 
 ## Rules
 
 - Never edit `MyApp.Client/src/lib/dtos.ts`. It's generated from the C# DTOs when the .NET App starts
 - Wrap every interactive React component with `withApp()` in [islands.tsx](MyApp.Client/src/components/islands.tsx) and give it a `client:*` directive, otherwise `useClient()` and auth don't work
 - Frontmatter code runs at build time without a signed in user. Load user data in React islands
-- Use AutoQuery for CRUD and queries. Only write a Service for what it can't do
+<!-- sync:rules -->
 - APIs without an auth attribute, like `[ValidateHasRole]`, are public
-- `client.api()` never throws. Check `api.succeeded` or `api.error` instead of using `try/catch`
-- Never edit a migration that others may have run. Add a new one
 - Use OrmLite for application data. Entity Framework is only for Identity tables
+<!-- /sync:rules -->
+<!-- sync:rules-autoquery -->
+- Use AutoQuery for CRUD and queries. Only write a Service for what it can't do
+- Never edit a migration that others may have run. Add a new one
+<!-- /sync:rules-autoquery -->
+<!-- sync:rules-client -->
+- `client.api()` never throws. Check `api.succeeded` or `api.error` instead of using `try/catch`
+<!-- /sync:rules-client -->
 
 ## Common Commands
 
@@ -52,16 +63,37 @@ cd MyApp.Client && npm run build       # Prerender all pages to dist
 - Vite+ (`vp`) runs the tests, linter and formatter, configured in [vite.config.ts](MyApp.Client/vite.config.ts). Astro runs the dev server and build with [astro.config.mjs](MyApp.Client/astro.config.mjs), so don't use `vp dev` or `vp build`
 - `.astro` files aren't type checked, so keep logic in `.ts` and `.tsx` files
 
+<!-- sync:run-app -->
+### Running the App
+
+`dotnet watch` is for developers. AI Agents should run the App in the background from the `MyApp` folder with `dotnet run`, as stopping `dotnet watch` can leave the App running:
+
+```bash
+dotnet run > /tmp/myapp.log 2>&1 &
+until curl -ksfo /dev/null https://localhost:5001/up || ! kill -0 $!; do sleep 1; done    # Wait until it's ready
+```
+
+- If it stops instead, check the log for errors
+- Stop it and run it again after changing C# code. New APIs return a 404 until the App is restarted, even with hot reload
+- If port 5001 is already in use, the user may be running the App. Ask before stopping it
+- Stop the App when you're finished
+<!-- /sync:run-app -->
+
 ## Development Workflow
 
-1. Start the App with `dotnet watch`
+<!-- sync:workflow -->
+1. Start the App, see [Running the App](#running-the-app)
 2. Change the C# DTOs, Services or migrations
-3. Run new migrations, then restart .NET to update `dtos.ts`
-4. Change pages in `MyApp.Client/src/pages`, posts in `MyApp.Client/src/content/blog` and React islands in `MyApp.Client/src/components`
+3. Run any new migrations, then restart the App, which also updates generated DTOs
+4. Change the UI
+<!-- /sync:workflow -->
 5. Before finishing, run `dotnet test MyApp.Tests`, `npm run check` and `npm run test:run`
 
-Backend tests for real features should follow [BookingsTests.cs](MyApp.Tests/BookingsTests.cs), which runs the whole App in-memory with a new database.
+<!-- sync:tests -->
+Backend tests for real features should follow [BookingsTests.cs](MyApp.Tests/BookingsTests.cs), which runs the whole App in-memory with a new database. Test that users without access are refused.
+<!-- /sync:tests -->
 
+<!-- sync:users -->
 ### Development users
 
 Created with an empty database, all with the password `p@55wOrd`:
@@ -74,6 +106,7 @@ Created with an empty database, all with the password `p@55wOrd`:
 | `test@email.com` | None |
 
 To call a protected API with `curl`, see Verify in the [servicestack-api](.claude/skills/servicestack-api/SKILL.md) skill.
+<!-- /sync:users -->
 
 ## Architecture
 
@@ -81,7 +114,7 @@ To call a protected API with `curl`, see Verify in the [servicestack-api](.claud
 
 **Development Mode:**
 - `dotnet watch` from MyApp starts .NET (port 5001) and the Astro dev server (port 5173), accessible via `https://localhost:5001`
-- ASP.NET Core proxies requests to the Astro dev server via `NodeProxy` (configured in [Program.cs](MyApp/Program.cs#L41)), which renders each page on request
+- ASP.NET Core proxies requests to the Astro dev server via `NodeProxy` (configured in [Program.cs](MyApp/Program.cs)), which renders each page on request
 - Hot Module Replacement (HMR) enabled via WebSocket proxying using `MapNotFoundToNode`, `MapViteHmr`, `RunNodeProcess`, `MapFallbackToNode` in [Program.cs](MyApp/Program.cs). React islands update in place, `.astro` and Markdown changes reload the page
 - The Astro dev server uses `strictPort`, so it fails to start if port 5173 is taken instead of moving to a port .NET isn't proxying
 
@@ -105,6 +138,7 @@ To call a protected API with `curl`, see Verify in the [servicestack-api](.claud
 - **Auth state is shared across islands.** All islands on a page import the same [lib/gateway.ts](MyApp.Client/src/lib/gateway.ts) module, so `init()` loads the metadata and signed-in user once per page load. Pages are prerendered signed-out, so check `ready` from `appAuth()` (or `useAppReady()`) before rendering user-specific UI, and protect islands with `ValidateAuth()` from [lib/auth.tsx](MyApp.Client/src/lib/auth.tsx), which waits for it before redirecting
 - Props passed to a hydrated island from an `.astro` file must be serializable (no functions)
 
+<!-- sync:startup -->
 ### Modular Startup Configuration
 
 AppHost uses .NET's `IHostingStartup` pattern to split configuration across multiple files in `MyApp/`:
@@ -117,6 +151,7 @@ AppHost uses .NET's `IHostingStartup` pattern to split configuration across mult
 - [Configure.HealthChecks.cs](MyApp/Configure.HealthChecks.cs) - Health monitoring endpoint
 
 This pattern keeps [Program.cs](MyApp/Program.cs) clean and separates concerns. Each `Configure.*.cs` file is auto-registered via `[assembly: HostingStartup]` attribute.
+<!-- /sync:startup -->
 
 ### Project Structure
 
@@ -171,39 +206,50 @@ config/
 
 ### Database Architecture
 
+<!-- sync:database -->
 **Dual ORM Strategy:**
 - **OrmLite**: All application data (faster, simpler, typed POCO ORM)
 - **Entity Framework Core**: ASP.NET Core Identity tables only (Users, Roles, etc.)
 
 Both use the same SQLite database by default (`App_Data/app.db`). Connection string in `appsettings.json`.
+<!-- /sync:database -->
 
+<!-- sync:migration-files -->
 **Migration Files:**
 - `MyApp/Migrations/20240301000000_CreateIdentitySchema.cs` - EF Core migration for Identity
 - `MyApp/Migrations/Migration1000.cs` - OrmLite migration for app tables (e.g., Booking)
 
 Run `npm run migrate` to execute both. The App only runs them by itself when the database is empty. For changes to Identity tables use `dotnet ef migrations add <Name>` in `MyApp`.
+<!-- /sync:migration-files -->
 
 ### Authentication Flow
 
+<!-- sync:auth-flow -->
 1. ASP.NET Core Identity handles user registration/login via Razor Pages at `/Identity/*` routes
 2. ServiceStack AuthFeature integrates with Identity via `IdentityAuth.For<ApplicationUser>()` in [Configure.Auth.cs](MyApp/Configure.Auth.cs)
 3. Custom claims added via `AdditionalUserClaimsPrincipalFactory` and `CustomUserSession`
+<!-- /sync:auth-flow -->
 4. ServiceStack APIs use `[ValidateIsAuthenticated]` and `[ValidateHasRole]` attributes for authorization (see [Bookings.cs](MyApp.ServiceModel/Bookings.cs))
 
 ### Routing
 
+<!-- sync:routing -->
 - `/api/*` → ServiceStack APIs
 - `/Identity/*` → ASP.NET Core Identity Razor Pages, styled with `MyApp/tailwind.input.css`
 - `/ui/*` → API Explorer
 - `/admin-ui/*` → Admin UI for users and database (requires Admin role)
 - `/up` → Health check
+<!-- /sync:routing -->
 - `/rss.xml`, `/sitemap-index.xml` → generated by Astro
 - All other routes → Astro pages: proxied to the Astro dev server in dev, prerendered `*.html` pages in production (`404.html` for unknown paths)
 
+<!-- sync:background-jobs -->
 ### Background Jobs
 
 Configured in [Configure.BackgroundJobs.cs](MyApp/Configure.BackgroundJobs.cs). See the [servicestack-jobs](.claude/skills/servicestack-jobs/SKILL.md) skill.
+<!-- /sync:background-jobs -->
 
+<!-- sync:deployment -->
 ## Deployment
 
 GitHub Actions workflows in `.github/workflows/` uses [Kamal for Deployments](https://react-templates.net/docs/deployments):
@@ -212,3 +258,4 @@ GitHub Actions workflows in `.github/workflows/` uses [Kamal for Deployments](ht
 - `release.yml` - Kamal deployment to production
 
 Configure `KAMAL_DEPLOY_HOST` in GitHub secrets for your hostname. Kamal config in `config/deploy.yml` derives service names from repository name.
+<!-- /sync:deployment -->
